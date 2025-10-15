@@ -1,5 +1,6 @@
 import express from "express";
 import UsageLog from "../models/UsageLog.js";
+import ApiKey from "../models/ApiKey.js";
 import { redis } from "../config/redis.js";
 
 const router = express.Router();
@@ -27,6 +28,17 @@ router.get("/logs/:apiKey", async (req, res) => {
     .sort({ timestamp: -1 })
     .limit(100); // Get last 100 logs
   res.json(logs);
+});
+
+// Fetch all API keys
+router.get("/keys", async (req, res) => {
+  try {
+    const keys = await ApiKey.find({}, { key: 1, owner: 1, perMinute: 1, perDay: 1 });
+    res.json(keys);
+  } catch (error) {
+    console.error('Error fetching API keys:', error);
+    res.status(500).json({ error: "Failed to fetch API keys" });
+  }
 });
 
 // Reset limits for a specific API key

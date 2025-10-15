@@ -1,0 +1,31 @@
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Middleware
+    participant Redis
+    participant MongoDB
+    participant RouteHandler
+
+    Client->>Server: HTTP Request with API Key
+    Server->>Middleware: Forward Request
+    Middleware->>MongoDB: Validate API Key
+    MongoDB-->>Middleware: API Key Document
+    Middleware->>Redis: Check Daily Window
+    Redis-->>Middleware: Window Status
+    Middleware->>Redis: Execute Lua Script
+    Redis->>Redis: Clean Expired Entries
+    Redis->>Redis: Count Current Requests
+    Redis->>Redis: Compare with Limits
+    Redis-->>Middleware: Rate Limit Result
+    alt Request Allowed
+        Middleware->>MongoDB: Log Allowed Request
+        Middleware->>RouteHandler: Forward Request
+        RouteHandler->>RouteHandler: Process Business Logic
+        RouteHandler->>MongoDB: Log Response Details
+        RouteHandler-->>Client: Success Response
+    else Request Blocked
+        Middleware->>MongoDB: Log Blocked Request
+        Middleware-->>Client: 429 Rate Limit Response
+    end
+```

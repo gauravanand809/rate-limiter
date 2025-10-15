@@ -1,11 +1,7 @@
-import fs from "fs";
-import path from "path";
 import { redis } from "../config/redis.js";
 import ApiKey from "../models/ApiKey.js";
 import UsageLog from "../models/UsageLog.js";
-
-const scriptPath = path.join(process.cwd(), "utils/limiterScript.lua");
-const luaScript = fs.readFileSync(scriptPath, "utf8");
+import { checkRateLimit } from "../utils/rateLimitHelper.js";
 
 export const rateLimiter = async (req, res, next) => {
   try {
@@ -33,24 +29,24 @@ export const rateLimiter = async (req, res, next) => {
     const minuteTTL = 120; // 2 minutes
     const dailyTTL = 86_400; // 24 hours
 
-// Get the current day's start timestamp
-const startOfDay = new Date();
-startOfDay.setHours(0, 0, 0, 0);
+    // Get the current day's start timestamp
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
 
-// Only clear daily data if it's from a previous day
-const dailyKeyExists = await redis.exists(dailyKey);
-if (dailyKeyExists) {
-  const oldestRequest = await redis.zrange(dailyKey, 0, 0, 'WITHSCORES');
-  if (oldestRequest && oldestRequest[1] < startOfDay.getTime()) {
-    // Clear both daily and minute counters on day change
-    await redis.del(dailyKey);
-    await redis.del(minuteKey);
-  }
-}
+    // Only clear daily data if it's from a previous day
+    const dailyKeyExists = await redis.exists(dailyKey);
+    if (dailyKeyExists) {
+      const oldestRequest = await redis.zrange(dailyKey, 0, 0, 'WITHSCORES');
+      if (oldestRequest && oldestRequest[1] < startOfDay.getTime()) {
+        // Clear both daily and minute counters on day change
+        await redis.del(dailyKey);
+        await redis.del(minuteKey);
+      }
+    }
 
-const [allowed, minuteCount, dailyCount, limitType, minLimit, dayLimit] = await redis.eval(
-      luaScript,
-      2, // number of keys
+    // Use JavaScript implementation instead of Lua script
+    const rateLimitResult = await checkRateLimit(
+      redis,
       minuteKey,
       dailyKey,
       now,
@@ -62,20 +58,22 @@ const [allowed, minuteCount, dailyCount, limitType, minLimit, dayLimit] = await 
       dailyTTL
     );
 
+    const { allowed, minuteCount, dailyCount, limitType, minuteLimit, dailyLimit } = rateLimitResult;
+
     console.log('Rate Limit Check:', {
       apiKey: apiKeyHeader,
-      allowed: allowed === 1,
+      allowed,
       limitType: limitType || 'none',
       dailyCount,
-      dailyLimit: keyDoc.perDay,
+      dailyLimit,
       minuteCount,
-      minuteLimit: keyDoc.perMinute,
+      minuteLimit,
       timestamp: new Date().toISOString()
     });
 
     const startTime = process.hrtime();
     
-    if (allowed === 0) {
+    if (!allowed) {
       // Log to Mongo
       await UsageLog.create({
         apiKey: apiKeyHeader,
@@ -99,12 +97,12 @@ const [allowed, minuteCount, dailyCount, limitType, minLimit, dayLimit] = await 
           daily: dailyCount
         },
         limits: {
-          minute: keyDoc.perMinute,
-          daily: keyDoc.perDay
+          minute: minuteLimit,
+          daily: dailyLimit
         },
         remainingRequests: {
-          minute: Math.max(0, keyDoc.perMinute - minuteCount),
-          daily: Math.max(0, keyDoc.perDay - dailyCount)
+          minute: Math.max(0, minuteLimit - minuteCount),
+          daily: Math.max(0, dailyLimit - dailyCount)
         }
       });
     }

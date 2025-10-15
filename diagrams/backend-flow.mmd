@@ -1,0 +1,73 @@
+```mermaid
+graph TB
+    subgraph "Client Layer"
+        A[Client Application] -->|HTTP Request| B[Load Balancer]
+    end
+
+    subgraph "API Gateway Layer"
+        B --> C[API Gateway]
+    end
+
+    subgraph "Application Layer"
+        C --> D[Express.js Server]
+        
+        subgraph "Middleware"
+            D --> E[Rate Limiter Middleware]
+            E --> F[API Key Validation]
+            F --> G[Daily Window Check]
+            G --> H[Lua Script Execution]
+        end
+        
+        H -->|Allowed| I[Route Handler]
+        H -->|Blocked| J[429 Response]
+        
+        I --> K[Business Logic]
+        K --> L[Response Generation]
+        L --> M[Client Response]
+        
+        subgraph "Logging"
+            E --> N[MongoDB Logging]
+            I --> N
+            J --> N
+        end
+    end
+
+    subgraph "Data Layer"
+        subgraph "Redis - In-Memory"
+            H --> O[Redis Sorted Sets]
+            O --> P[Minute Counter]
+            O --> Q[Daily Counter]
+        end
+        
+        subgraph "MongoDB - Persistent"
+            N --> R[API Keys Collection]
+            N --> S[Usage Logs Collection]
+        end
+    end
+
+    subgraph "Admin Interface"
+        T[Admin Dashboard] --> U[Admin API Routes]
+        U --> V[Usage Statistics]
+        U --> W[Log Retrieval]
+        U --> X[Rate Limit Reset]
+    end
+
+    subgraph "Monitoring & Alerting"
+        Y[Monitoring Service] --> Z[Metrics Collection]
+        Z --> AA[Alerting System]
+    end
+
+    %% Styling
+    classDef clientStyle fill:#4CAF50,stroke:#388E3C,color:#fff
+    classDef gatewayStyle fill:#2196F3,stroke:#0D47A1,color:#fff
+    classDef appStyle fill:#FF9800,stroke:#E65100,color:#fff
+    classDef dataStyle fill:#9C27B0,stroke:#4A148C,color:#fff
+    classDef adminStyle fill:#F44336,stroke:#B71C1C,color:#fff
+    classDef monitoringStyle fill:#795548,stroke:#3E2723,color:#fff
+    
+    class A,B,C,clientStyle
+    class D,E,F,G,H,I,J,K,L,M,gatewayStyle
+    class N,O,P,Q,R,S,appStyle
+    class T,U,V,W,X,dataStyle
+    class Y,Z,AA,adminStyle
+```
